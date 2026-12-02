@@ -131,10 +131,18 @@ Mengapa data tidak bertambah migrate:fresh --seed dijalankan dua kali? Karena pe
 - **Perbaikan**
   Samakan nama parameter route di src/App.jsx menjadi path="/konser/:id" agar cocok dengan const { id } = useParams(); di DetailKonser.jsx.
 
-  ## Debugging 5
+  ## Debugging 5: Semua isian dianggap kosong
 - **Kesalahan**
   Header 'Content-Type': 'application/json' dihapus dari objek headers pada fungsi request di src/services/api.js
 - **Penyebab**
   Walaupun body sudah dikirim dalam format string JSON (JSON.stringify), tanpa header Content-Type: application/json, Laravel tidak membaca isi body tersebut sebagai JSON (sama seperti mengirim body bertipe Text di Postman). Akibatnya Laravel menganggap semua field kosong dan membalas error validasi 422
 - **Perbaikan**
   Kembalikan baris ...(options.body ? { 'Content-Type': 'application/json' } : {}), di dalam headers pada src/services/api.js.
+
+  ## Debugging 6: Server hidup, tetapi React tidak bisa terhubung 
+- **Kesalahan**
+  Daftar allowed_origins di tiketwar/config/cors.php diisi http://localhost:3000, padahal aplikasi React (Vite) berjalan di http://localhost:5173.
+- **Penyebab**
+  Yang memblokir adalah browser, bukan Laravel. Server sebenarnya tetap membalas, tetapi karena http://localhost:5173 tidak ada di daftar izin CORS, browser menyembunyikan balasannya sehingga fetch gagal dan masuk ke blok catch (yang menampilkan pesan umum "Tidak dapat terhubung ke server..."). Postman dan tab browser langsung tetap berhasil karena aturan CORS hanya berlaku untuk permintaan JavaScript lintas-origin di dalam browser.
+- **Perbaikan**
+  Ubah 'allowed_origins' pada tiketwar/config/cors.php menjadi ['http://localhost:5173', '[http://127.0.0.1:5173](http://127.0.0.1:5173)'], lalu jalankan php artisan config:clear bila perubahan belum langsung berlaku.
