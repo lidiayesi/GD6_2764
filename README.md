@@ -126,7 +126,15 @@ Mengapa data tidak bertambah migrate:fresh --seed dijalankan dua kali? Karena pe
   ## Debugging 4: Detail selalu "tidak ditemukan"
 - **Kesalahan**
   Nama parameter pada route ditulis :konserId, sedangkan di DetailKonser.jsx yang dibaca lewat useParams() adalah id.
-  **Penyebab**
+- **Penyebab**
   useParams() mengembalikan objek { konserId: "5" }, sehingga id bernilai undefined. Akibatnya getKonser(undefined) mengirim permintaan GET /api/konser/undefined ke server Laravel dan dibalas status 404, sehingga semua konser selalu menampilkan "Konser tidak ditemukan."
-  **Perbaikan**
+- **Perbaikan**
   Samakan nama parameter route di src/App.jsx menjadi path="/konser/:id" agar cocok dengan const { id } = useParams(); di DetailKonser.jsx.
+
+  ## Debugging 5
+- **Kesalahan**
+  Header 'Content-Type': 'application/json' dihapus dari objek headers pada fungsi request di src/services/api.js
+- **Penyebab**
+  Walaupun body sudah dikirim dalam format string JSON (JSON.stringify), tanpa header Content-Type: application/json, Laravel tidak membaca isi body tersebut sebagai JSON (sama seperti mengirim body bertipe Text di Postman). Akibatnya Laravel menganggap semua field kosong dan membalas error validasi 422
+- **Perbaikan**
+  Kembalikan baris ...(options.body ? { 'Content-Type': 'application/json' } : {}), di dalam headers pada src/services/api.js.
