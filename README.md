@@ -106,3 +106,27 @@ Mengapa data tidak bertambah migrate:fresh --seed dijalankan dua kali? Karena pe
   Karena diberi value={kataKunci}, input menjadi controlled input yang nilainya selalu dikunci oleh state kataKunci (string kosong). Tanpa onChange untuk memanggil setKataKunci, setiap ketikan pengguna tidak mengubah state sehingga kotak tetap kosong
 - **Perbaikan**
   Tambahkan onChange={(e) => setKataKunci(e.target.value)} di dalam tag <input>
+
+  ## Debugging 2: Alamat API tidak terbaca
+- **Kesalahan**
+  Variabel di .env ditulis API_URL tanpa awalan VITE_
+- **Penyebab**
+  Vite hanya meneruskan variabel yang diawali VITE_ ke browser, sehingga import.meta.env.VITE_API_URL bernilai undefined. Akibatnya fetch meminta alamat relatif http://localhost:5173/undefined/konser ke server Vite sendiri, yang dijawab dengan file HTML (index.html) berstatus 200. Karena responsnya bukan JSON, response.json() gagal dan menghasilkan null, lalu muncul error Cannot read properties of null saat mengakses body.data
+- **Perbaikan**
+  Ubah nama variabel di .env (dan .env.example) menjadi VITE_API_URL=[http://127.0.0.1:8000/api](http://127.0.0.1:8000/api), lalu restart npm run dev
+
+  ##  Debugging 3: Permintaan tanpa henti
+- **Kesalahan**
+  useEffect ditulis tanpa argumen kedua berupa larik dependensi ([])
+- **Penyebab**
+  Tanpa larik dependensi, efek dijalankan setiap kali komponen selesai dirender ulang. Setiap setDaftar(data) dipanggil, state berubah dan React menggambar ulang komponen, yang langsung memicu useEffect untuk memanggil API lagi secara terus-menerus (infinite loop).
+- **Perbaikan**
+  Tambahkan larik dependensi kosong [] sebagai argumen kedua: useEffect(() => { ... }, []);
+
+  ## Debugging 4: Detail selalu "tidak ditemukan"
+- **Kesalahan**
+  Nama parameter pada route ditulis :konserId, sedangkan di DetailKonser.jsx yang dibaca lewat useParams() adalah id.
+  **Penyebab**
+  useParams() mengembalikan objek { konserId: "5" }, sehingga id bernilai undefined. Akibatnya getKonser(undefined) mengirim permintaan GET /api/konser/undefined ke server Laravel dan dibalas status 404, sehingga semua konser selalu menampilkan "Konser tidak ditemukan."
+  **Perbaikan**
+  Samakan nama parameter route di src/App.jsx menjadi path="/konser/:id" agar cocok dengan const { id } = useParams(); di DetailKonser.jsx.
