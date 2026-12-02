@@ -98,3 +98,11 @@ Mengapa data tidak bertambah migrate:fresh --seed dijalankan dua kali? Karena pe
   Lindungi seluruh route admin di sisi server dengan
   memasukkannya ke dalam grup `Route::middleware('auth')->group(...)`
   di `routes/web.php`, lalu periksa dengan `php artisan route:list -v` agar tidak ada route admin yang tertinggal di luar grup.
+
+  ## Debugging 1: Kotak pencarian tidak bisa diketik 
+- **Kesalahan**
+  Atribut onChange tidak ada pada elemen <input> yang sudah memiliki value={kataKunci}
+- **Penyebab**
+  Karena diberi value={kataKunci}, input menjadi controlled input yang nilainya selalu dikunci oleh state kataKunci (string kosong). Tanpa onChange untuk memanggil setKataKunci, setiap ketikan pengguna tidak mengubah state sehingga kotak tetap kosong
+- **Perbaikan**
+  Tambahkan onChange={(e) => setKataKunci(e.target.value)} di dalam tag <input>
