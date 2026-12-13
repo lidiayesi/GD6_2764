@@ -26,4 +26,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/admin/pesanan', [PesananController::class, 'index'])
         ->middleware('abilities:pesanan:baca')
         ->name('api.admin.pesanan.index');
+    Route::post('/konser', [KonserController::class, 'store']);
+    Route::put('/konser/{konser}', [KonserController::class, 'update']);
+    Route::delete('/konser/{konser}', [KonserController::class, 'destroy']);
 });
