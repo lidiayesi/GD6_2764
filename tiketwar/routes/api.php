@@ -29,4 +29,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/konser', [KonserController::class, 'store']);
     Route::put('/konser/{konser}', [KonserController::class, 'update']);
     Route::delete('/konser/{konser}', [KonserController::class, 'destroy']);
+    Route::patch('/pesanan/{pesanan}/bayar', [PesananController::class, 'bayar']);
+    Route::patch('/pesanan/{pesanan}/batal', [PesananController::class, 'batal']);
 });
