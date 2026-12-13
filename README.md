@@ -40,7 +40,7 @@ Mengapa data tidak bertambah migrate:fresh --seed dijalankan dua kali? Karena pe
 ## Jawaban Latihan Debugging (Modul Laporan dan Ekspor PDF)
 - Peyebab: Layout layouts/main.blade.php memuat gaya Bootstrap dari link eksternl serta elemen khusus web seperti navbar dan footer. Paket pembuat pdf (dompdf) memiliki keterbatasan seperti tidak bisa mengandalkan file CSS eksternal secara stabil dan hanya mendukung CSS dasar versi 2.1 akibatnya seluruh gaya desain bootstrap gaagal dirender sehingga PDDF menjadi berantakan
 
-- Perbaikan: Hapus arahan @extends('layouts.main'), @section, beserta penutupnya dari file laporan-pdf.blade.php. Dokumen PDF harus dibuat sebagai file HTML yang berdiri sendiri tanpa layout bawaan web, lalu css ditulis secara manual dan sederhana langsung dalam tag <style> pada file tersebut.
+- Perbaikan: Hapus arahan @extends('layouts.main'), @section, beserta penutupnya dari file laporan-pdf.blade.php. Dokumen PDF harus dibuat sebagai file HTML yang berdiri sendiri tanpa layout bawaan web, lalu css ditulis secara manual dan sederhana langsung dalam tag `<style>` pada file tersebut.
 
 ## Jawaban Latihan Debugging (Modul API dan autentikasi)
 
@@ -146,3 +146,43 @@ Mengapa data tidak bertambah migrate:fresh --seed dijalankan dua kali? Karena pe
   Yang memblokir adalah browser, bukan Laravel. Server sebenarnya tetap membalas, tetapi karena http://localhost:5173 tidak ada di daftar izin CORS, browser menyembunyikan balasannya sehingga fetch gagal dan masuk ke blok catch (yang menampilkan pesan umum "Tidak dapat terhubung ke server..."). Postman dan tab browser langsung tetap berhasil karena aturan CORS hanya berlaku untuk permintaan JavaScript lintas-origin di dalam browser.
 - **Perbaikan**
   Ubah 'allowed_origins' pada tiketwar/config/cors.php menjadi ['http://localhost:5173', '[http://127.0.0.1:5173](http://127.0.0.1:5173)'], lalu jalankan php artisan config:clear bila perubahan belum langsung berlaku.
+
+  ## Audit Keamanan 10 Butir (Modul 8 - Guided 2)
+
+| # | Butir | Status | Bukti / Catatan |
+|---|-------|--------|-----------------|
+| 1 | Halaman admin dilindungi di server | Lulus | Akses `/pesanan` saat logout dialihkan ke `/login`; dicek lewat `php artisan route:list -v`. |
+| 2 | Aksi pengubah data ikut dilindungi | Lulus | Route `store`, `update`, `destroy`, `bayar`, `batal` memakai middleware `Authenticate`. |
+| 3 | Mode debug mati di produksi | Lulus | `APP_DEBUG=true` menampilkan stack trace; `APP_DEBUG=false` hanya menampilkan `500 Server Error` (lihat gambar). |
+| 4 | `.env` tidak masuk Git | Lulus | `git ls-files \| Select-String -Pattern "\.env$\|vendor/"` tidak menghasilkan output apa pun. |
+| 5 | Kata sandi berupa hash | Lulus | Kolom `password` di tabel `users` diawali `$2y$` (lihat gambar). |
+| 6 | HTTPS di produksi | Dibaca | HTTPS mengenkripsi komunikasi agar kata sandi dan token Bearer tidak bisa disadap di jaringan. |
+| 7 | XSS dan injection | Lulus | Nama konser `<script>alert(1)</script>` tampil sebagai teks biasa di Blade (lihat gambar). |
+| 8 | Aturan bisnis di server | Lulus | Kirim `"total": 1` dan `"status": "lunas"` diabaikan server; status tetap `menunggu_bayar` (lihat gambar). |
+| 9 | Login tahan tebakan | Lulus | Percobaan login salah ke-6 dibalas `429 Too Many Requests` (lihat gambar). |
+| 10 | CSRF dan CORS | Lulus | Menghapus `@csrf` menghasilkan `419 Page Expired`; CORS dibatasi di `config/cors.php` (lihat gambar). |
+
+### Bukti Audit
+
+**Butir 1 & 2 (`php artisan route:list -v`):**
+```text
+POST      api/login ............ ThrottleRequests:login
+POST      login ................ RedirectIfAuthenticated, ThrottleRequests:login
+GET|HEAD  api/admin/pesanan .... Authenticate:sanctum
+GET|HEAD  pesanan .............. Authenticate
+GET|HEAD  laporan .............. Authenticate
+POST      konser ............... Authenticate
+PUT       konser/{id} .......... Authenticate
+DELETE    konser/{id} .......... Authenticate
+PATCH     pesanan/{pesanan}/bayar ... Authenticate
+PATCH     pesanan/{pesanan}/batal ... Authenticate
+```
+
+![butir 3 debug false](screenshots/butir3-debug-false.png)
+![butir 3 debug true](screenshots/butir3-debug-true.png)
+![butir 5](screenshots/butir5-hash.png)
+![butir 7](screenshots/butir7-xss.png)
+![butir 8](screenshots/butir8-bisnis.png)
+![butir 9](screenshots/butir9-429.png)
+![butir 10](screenshots/butir10-csrf.png)
+![env](screenshots/env.png)
