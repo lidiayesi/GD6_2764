@@ -186,3 +186,143 @@ PATCH     pesanan/{pesanan}/batal ... Authenticate
 ![butir 9](screenshots/butir9-429.png)
 ![butir 10](screenshots/butir10-csrf.png)
 ![env](screenshots/env.png)
+
+## Unguided Modul 8
+
+### Soal 1: Filter Konser Berdasarkan Kota
+
+**Jawaban Pertanyaan:**
+Filter ini aman dari SQL injection karena method `where('kota', $kota)` pada Eloquent/Query Builder Laravel secara otomatis menggunakan **PDO prepared statements** dengan **parameter binding**. Nilai dari `$request->query('kota')` tidak pernah digabungkan langsung ke dalam string SQL, melainkan dikirim terpisah melalui placeholder (`?`). Akibatnya, jika pengguna memasukkan karakter atau sintaks berbahaya seperti `' OR '1'='1`, database hanya memperlakukannya sebagai nilai teks biasa, bukan bagian dari perintah SQL yang dieksekusi.
+
+**Hasil Uji Postman:**
+- `GET /api/konser` → `200 OK`, menampilkan seluruh daftar konser.
+- `GET /api/konser?kota=Bandung` → `200 OK`, hanya menampilkan konser di Bandung.
+- `GET /api/konser?kota=Konoha` → `200 OK`, mengembalikan `"data": []`.
+
+### Soal 2: Token dengan Hak Akses Terbatas
+
+**Jawaban Pertanyaan:**
+- **`401 Unauthorized` (Unauthenticated)** berarti identitas pengirim belum dikenali atau tidak valid. Status ini muncul ketika request dikirim **tanpa header `Authorization: Bearer`**, memakai **token yang salah/tidak terdaftar**, atau memakai **token yang sudah dihapus/logout**.
+- **`403 Forbidden`** berarti identitas pengirim valid (tokennya asli dan terdaftar), tetapi **tidak memiliki izin (ability)** yang disyaratkan oleh endpoint tersebut. Status ini muncul ketika request memakai **token pembanding dengan ability `['konser:baca']`** untuk mengakses `GET /api/admin/pesanan` yang mewajibkan ability `pesanan:baca`.
+- Sementara itu, token dari `POST /api/login` yang dibekali ability `['pesanan:baca']` berhasil lolos dengan status **`200 OK`**.
+
+**Hasil Uji Postman (`GET /api/admin/pesanan`):**
+1. Tanpa token → `401 Unauthorized`:
+```json
+{
+    "message": "Unauthenticated."
+}
+```
+2. Dengan token ability `konser:baca` (dari tinker) → `403 Forbidden`:
+```json
+{
+    "message": "Invalid ability provided."
+}
+```
+3. Dengan token login (ability `pesanan:baca`) → `200 OK` (menampilkan daftar pesanan).
+
+![soal 2](screenshots/soal2.png)
+
+### Soal 3: Token Kedaluwarsa
+
+**Jawaban Pertanyaan:**
+Token yang tidak pernah kedaluwarsa sangat berbahaya bila bocor karena siapa pun yang mendapatkannya (lewat log, screenshot, perangkat yang dicuri, atau penyadapan jaringan) akan memiliki akses ke akun/endpoint tersebut **selamanya** sampai admin sadar dan mencabut tokennya secara manual di database. Dengan masa berlaku terbatas (misalnya 1 jam), jendela waktu penyalahgunaan jauh lebih kecil karena token otomatis menjadi tidak sah begitu waktu kedaluwarsanya lewat.
+
+**Hasil Uji Postman (`GET /api/admin/pesanan` dengan uji sementara `now()->addSeconds(20)`):**
+1. Dipanggil segera setelah login (< 20 detik) → `200 OK` (daftar pesanan tampil, kolom `expires_at` di tabel `personal_access_tokens` terisi).
+2. Dipanggil kembali setelah lewat 20 detik dengan token yang sama → `401 Unauthorized`:
+```json
+{
+    "message": "Unauthenticated."
+}
+```
+3. Setelah pengujian selesai, masa berlaku dikembalikan ke `now()->addHour()` (1 jam).
+![soal 3](screenshots/soal3.png)
+
+### Soal 4: Ganti Kata Sandi Admin
+
+**Jawaban Pertanyaan:**
+Jika `php artisan migrate:fresh --seed` dijalankan lagi sementara nilai `ADMIN_PASSWORD` di `.env` tidak ikut diperbarui, maka seluruh tabel database akan dihapus, dibuat ulang dari nol, dan akun admin akan diisi ulang (*re-seed*) memakai nilai `ADMIN_PASSWORD` lama yang ada di `.env`. Akibatnya, kata sandi baru yang tadi diganti lewat halaman `/akun/password` akan hilang/tertimpa, dan admin harus login kembali menggunakan kata sandi lama dari `.env` (atau gagal login jika masih mencoba memakai kata sandi baru).
+
+**Hasil Uji (`GET` & `PUT /akun/password`):**
+- Akses `/akun/password` saat logout → dialihkan ke `/login`.
+- Kata sandi saat ini salah → ditolak dengan pesan validasi pada kolom `current_password`.
+- Konfirmasi tidak cocok → ditolak dengan pesan validasi konfirmasi pada kolom `password`.
+- Kata sandi baru kurang dari 8 karakter → ditolak dengan pesan validasi panjang minimal 8 karakter.
+- Input valid → diarahkan ke `/pesanan` dengan pesan sukses `"Kata sandi berhasil diperbarui."`; logout lalu login ulang berhasil menggunakan kata sandi baru.
+![soal 4](screenshots/soal4.png)
+
+### Soal 5: API CRUD Konser untuk Admin
+
+**Jawaban Pertanyaan:**
+- **Mengapa balasan hapus memakai `204` dan bukan `200`:** Status `204 No Content` secara semantik memberi tahu klien bahwa permintaan berhasil diproses dan data tersebut memang sudah tidak ada lagi di server, sehingga memang tidak ada isi (*response body*) yang perlu dikirim atau di-parse. Jika memakai `200 OK`, klien umumnya mengharapkan ada payload JSON di dalam body balasan.
+- **Mengapa konser dengan pesanan tidak boleh dihapus begitu saja:** Menghapus konser yang masih memiliki pesanan akan merusak integritas data (referensi `konser_id` di tabel `pesanan` menjadi yatim/*orphan* atau gagal karena *foreign key constraint*) dan menghilangkan riwayat transaksi, laporan keuangan, serta bukti tiket milik pembeli yang sudah memesan.
+
+**Hasil Uji Postman:**
+- `POST /api/konser` (tanpa token) → `401 Unauthorized` (`"Unauthenticated."`).
+- `POST /api/konser` dengan `promotor_id: 99999` → `422 Unprocessable Content`.
+- `POST /api/konser` valid (dengan token) → `201 Created`:
+```json
+{
+    "data": {
+        "id": 9,
+        "nama": "Festival Senja 2026",
+        "kota": "Yogyakarta",
+        "harga": 150000,
+        "sisa": 100
+    }
+}
+```
+- `PUT /api/konser/9` valid (dengan token) → `200 OK` (harga diperbarui menjadi `200000`).
+- `DELETE /api/konser/1` (konser yang sudah punya pesanan) → `409 Conflict` (`"Konser tidak dapat dihapus karena sudah memiliki pesanan."`).
+- `DELETE /api/konser/9` (konser tanpa pesanan) → `204 No Content` (body kosong).
+
+![soal 5](screenshots/soal5.png)
+
+### Soal 6: API Bayar dan Batal Pesanan untuk Admin
+
+**Jawaban Pertanyaan:**
+Status harus dicek **di dalam transaksi setelah `lockForUpdate()`** untuk mencegah *race condition* (kondisi balapan) saat dua permintaan datang hampir bersamaan ke pesanan yang sama. Jika status dicek sebelum baris dikunci, dua permintaan pembatalan bersamaan bisa sama-sama melihat status masih `menunggu_bayar`, lalu keduanya lolos dan mengembalikan stok (`increment`) dua kali (stok jadi membengkak/korup). Dengan `lockForUpdate()`, permintaan kedua dipaksa menunggu sampai transaksi pertama selesai (*commit*); begitu giliran permintaan kedua membaca baris tersebut, statusnya sudah berubah menjadi `batal` atau `lunas`, sehingga pengecekan status langsung menolaknya dengan `409 Conflict`.
+
+**Hasil Uji Postman:**
+- `PATCH /api/pesanan/{id}/bayar` tanpa token → `401 Unauthorized` (`"Unauthenticated."`).
+- Buat pesanan #1 → stok konser berkurang sesuai jumlah tiket.
+- `PATCH /api/pesanan/{id_1}/bayar` (dengan token) → `200 OK`, status berubah menjadi `lunas`:
+```json
+{
+    "data": {
+        "id": 1,
+        "status": "lunas"
+    }
+}
+```
+- `PATCH /api/pesanan/{id_1}/batal` (status sudah `lunas`) → `409 Conflict` (`"Hanya pesanan berstatus menunggu_bayar yang dapat dibatalkan."`).
+- Buat pesanan #2 → stok berkurang; lalu `PATCH /api/pesanan/{id_2}/batal` → `200 OK`, status menjadi `batal` dan stok pada `GET /api/konser` kembali bertambah.
+- `PATCH /api/pesanan/{id_2}/bayar` (status sudah `batal`) → `409 Conflict` (`"Hanya pesanan berstatus menunggu_bayar yang dapat dibayar."`).
+
+![soal 6](screenshots/soal6.png)
+
+### Soal 7: API Laporan Ringkasan untuk Admin
+
+**Jawaban Pertanyaan:**
+Menghitung agregasi langsung di database (`COUNT`, `SUM`, `GROUP BY`) jauh lebih efisien daripada mengambil semua baris pesanan ke PHP karena:
+- **Hemat memori & bandwidth:** Database hanya mengirimkan hasil akhirnya (beberapa angka ringkasan), bukan ribuan atau jutaan objek model `Pesanan` yang bisa menghabiskan RAM PHP (*out of memory*) dan memperlambat transfer data.
+- **Lebih cepat:** Mesin database (MySQL) memang dirancang khusus untuk operasi agregasi dan bisa memanfaatkan *index*, sehingga pemrosesan jauh lebih cepat dibanding melakukan *looping* di PHP.
+
+**Hasil Uji Postman (`GET /api/admin/laporan`):**
+- Tanpa token → `401 Unauthorized` (`"Unauthenticated."`).
+- Dengan token Bearer → `200 OK` (angka cocok dengan halaman dashboard laporan web):
+```json
+{
+    "data": {
+        "jumlah_pesanan": 7,
+        "total_pendapatan": 1250000,
+        "per_status": {
+            "menunggu_bayar": 3,
+            "lunas": 3,
+            "batal": 1
+        }
+    }
+}
+```
+![soal 7](screenshots/soal7.png)
