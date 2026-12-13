@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\KonserController;
 use App\Http\Controllers\LaporanController;
@@ -82,4 +83,10 @@ Route::middleware('auth')->group(function () {
         ->name('laporan.index');
     Route::get('/laporan/pdf', [LaporanController::class, 'pdf'])
         ->name('laporan.pdf');
+
+    Route::get('/akun/password', [PasswordController::class, 'edit'])
+    ->name('akun.password');
+
+    Route::put('/akun/password', [PasswordController::class, 'update'])
+        ->name('akun.password.update');
 });
