@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\LaporanController as ApiLaporanController;
 use App\Http\Controllers\Api\TokenController;
 use App\Http\Controllers\Api\KonserController;
 use App\Http\Controllers\Api\PesananController;
@@ -31,4 +32,5 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/konser/{konser}', [KonserController::class, 'destroy']);
     Route::patch('/pesanan/{pesanan}/bayar', [PesananController::class, 'bayar']);
     Route::patch('/pesanan/{pesanan}/batal', [PesananController::class, 'batal']);
+    Route::get('/admin/laporan', [ApiLaporanController::class, 'index']);
 });
